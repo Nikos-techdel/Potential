@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Electric Potential Energy Simulation</title>
+<style>
+body {
+    font-family: Arial;
+    background: #f4f6f8;
+    padding: 20px;
+}
+canvas {
+    border: 1px solid black;
+    background: white;
+}
+.controls {
+    margin-top: 20px;
+}
+.control-group {
+    margin-bottom: 12px;
+}
+button {
+    margin-right: 8px;
+    padding: 6px 12px;
+}
+.flash {
+    position: absolute;
+    top: 100px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 28px;
+    font-weight: bold;
+    color: red;
+    display: none;
+}
+</style>
+</head>
+<body>
+
+<h2>Electric Potential Energy Simulation</h2>
+
+<div class="flash" id="flashText">Closest Approach</div>
+
+<canvas id="canvas" width="900" height="300"></canvas>
+
+<div class="controls">
+
+<div class="control-group">
+Charge 1 (C): <input type="number" id="q1" value="0.000005" step="0.000001">
+Charge 2 (C): <input type="number" id="q2" value="0.000005" step="0.000001">
+</div>
+
+<div class="control-group">
+Mass 1 (kg): <input type="number" id="m1" value="0.01" step="0.005">
+Mass 2 (kg): <input type="number" id="m2" value="0.01" step="0.005">
+</div>
+
+<div class="control-group">
+Initial Distance (m): <input type="number" id="distance" value="2" step="0.5">
+Initial Velocity of Charge 1 (m/s): <input type="number" id="v1" value="5" step="0.5">
+</div>
+
+<div class="control-group">
+Manual Time Scale:
+<input type="range" id="timescale" min="0.1" max="2" step="0.1" value="1">
+<span id="tsvalue">1</span>x
+</div>
+
+<div class="control-group">
+<input type="checkbox" id="autoslow" checked>
+Enable Auto Slow at Closest Approach
+</div>
+
+<div class="control-group">
+<button onclick="start()">Start</button>
+<button onclick="pause()">Pause</button>
+<button onclick="step()">Step</button>
+<button onclick="reset()">Reset</button>
+<button onclick="toggleMode()" id="modeButton">Mode: Repulsion</button>
+</div>
+
+<div class="control-group">
+<h3>Energy</h3>
+<p>Potential Energy: <span id="pe">0</span> J</p>
+<p>Kinetic Energy: <span id="ke">0</span> J</p>
+<p>Total Energy: <span id="te">0</span> J</p>
+</div>
+
+<div class="control-group">
+<h3>Momentum</h3>
+<p>Momentum 1: <span id="p1">0</span> kg·m/s</p>
+<p>Momentum 2: <span id="p2">0</span> kg·m/s</p>
+<p><strong>Total Momentum: <span id="ptotal">0</span> kg·m/s</strong></p>
+</div>
+
+</div>
+
+<script>
+const k = 8.99e9;
+let canvas = document.getElementById("canvas");
+let ctx = canvas.getContext("2d");
+let flashText = document.getElementById("flashText");
+
+let running = false;
+let attractive = false;
+
+let x1, x2, v1, v2;
+let previousRelativeVelocity = null;
+let slowFrames = 0;
+
+function getValues() {
+    return {
+        q1: parseFloat(q1.value),
+        q2: parseFloat(q2.value),
+        m1: parseFloat(m1.value),
+        m2: parseFloat(m2.value),
+        distance: parseFloat(distance.value),
+        v1init: parseFloat(v1Input.value),
+        timescale: parseFloat(timescale.value),
+        autoslow: autoslow.checked
+    };
+}
+
+const v1Input = document.getElementById("v1");
+
+function reset() {
+    let vals = getValues();
+    x1 = -vals.distance/2;
+    x2 = vals.distance/2;
+    v1 = vals.v1init;
+    v2 = 0;
+    running = false;
+    previousRelativeVelocity = null;
+    slowFrames = 0;
+    draw();
+}
+
+function toggleMode() {
+    attractive = !attractive;
+    document.getElementById("modeButton").innerText =
+        "Mode: " + (attractive ? "Attraction" : "Repulsion");
+}
+
+function start() { running = true; }
+function pause() { running = false; }
+
+function step() {
+    updatePhysics();
+    draw();
+}
+
+function updatePhysics() {
+    let vals = getValues();
+    let r = x2 - x1;
+    if (Math.abs(r) < 0.05) return;
+
+    let relativeVelocity = v2 - v1;
+    let effectiveTimeScale = vals.timescale;
+
+    if (vals.autoslow && previousRelativeVelocity !== null) {
+        if ((previousRelativeVelocity > 0 && relativeVelocity <= 0) ||
+            (previousRelativeVelocity < 0 && relativeVelocity >= 0)) {
+
+            slowFrames = 60;
+            flashText.style.display = "block";
+            setTimeout(() => flashText.style.display = "none", 800);
+        }
+    }
+
+    previousRelativeVelocity = relativeVelocity;
+
+    if (slowFrames > 0) {
+        effectiveTimeScale = 0.1;
+        slowFrames--;
+    }
+
+    let dt = 0.01 * effectiveTimeScale;
+
+    let sign = attractive ? -1 : 1;
+    let force = sign * k * Math.abs(vals.q1 * vals.q2) / (r*r);
+
+    let a1 = -force / vals.m1;
+    let a2 = force / vals.m2;
+
+    v1 += a1 * dt;
+    v2 += a2 * dt;
+
+    x1 += v1 * dt;
+    x2 += v2 * dt;
+}
+
+function draw() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    ctx.save();
+    ctx.translate(canvas.width/2, canvas.height/2);
+    ctx.scale(50,-50);
+
+    ctx.beginPath();
+    ctx.arc(x1,0,0.1,0,2*Math.PI);
+    ctx.fillStyle="red";
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(x2,0,0.1,0,2*Math.PI);
+    ctx.fillStyle="blue";
+    ctx.fill();
+
+    ctx.restore();
+
+    updateDisplays();
+}
+
+function updateDisplays() {
+    let vals = getValues();
+    let r = x2 - x1;
+    if (Math.abs(r) < 0.05) return;
+
+    let sign = attractive ? -1 : 1;
+    let PE = sign * k * Math.abs(vals.q1 * vals.q2) / r;
+    let KE = 0.5*vals.m1*v1*v1 + 0.5*vals.m2*v2*v2;
+
+    let p1 = vals.m1 * v1;
+    let p2 = vals.m2 * v2;
+    let ptotal = p1 + p2;
+
+    pe.innerText = PE.toExponential(3);
+    ke.innerText = KE.toExponential(3);
+    te.innerText = (PE+KE).toExponential(3);
+
+    document.getElementById("p1").innerText = p1.toExponential(3);
+    document.getElementById("p2").innerText = p2.toExponential(3);
+    document.getElementById("ptotal").innerText = ptotal.toExponential(3);
+}
+
+function animate() {
+    if (running) {
+        updatePhysics();
+        draw();
+    }
+    requestAnimationFrame(animate);
+}
+
+timescale.oninput = function() {
+    tsvalue.innerText = this.value;
+};
+
+reset();
+animate();
+</script>
+
+</body>
+</html>
